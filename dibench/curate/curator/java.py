@@ -1,3 +1,4 @@
+import shlex
 from pathlib import Path
 
 from .base import Curator, NotSet
@@ -80,6 +81,9 @@ class JavaCurator(Curator):
             self.logger.info("No Act Command found")
             raise Exception("No Act Command found")
 
+        argv = shlex.split(act_command)
+        if not argv or argv[0] != "act":
+            raise ValueError("Generated command must invoke act directly")
         self.instance.act_command = act_command
         self.logger.info(f"Response content: {response}")
         self.logger.info(">>> Got >>> Act Command")

@@ -1,4 +1,5 @@
 import logging
+import shlex
 import time
 import uuid
 from pathlib import Path
@@ -33,6 +34,9 @@ def run_test_ci(
     test_output_file: Path,
     timeout: int = 1200,
 ) -> tuple[bool, str, str]:
+    argv = shlex.split(command)
+    if not argv or argv[0] != "act":
+        raise ValueError("CI command must invoke act directly")
     container_name = f"dibench-{run_name}-{str(uuid.uuid4())[:6]}"
     client = docker.from_env(timeout=200)
     with container_context(
@@ -46,7 +50,7 @@ def run_test_ci(
         logger.info(f"ls /project: {output.decode()}")
         logger.info(f"Running ACT command: {command}")
         exit_code, (stdout, stderr) = container.exec_run(
-            cmd=f"timeout {timeout}s {command}", demux=True
+            cmd=["timeout", f"{timeout}s", *argv], demux=True
         )
         stdout = stdout.decode()
         stderr = stderr.decode()

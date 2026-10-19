@@ -48,6 +48,13 @@ def build_container(
     Returns:
         Docker container
     """
+    github_no_scope_token: str | None = os.getenv("GITHUB_TOKEN")
+    if github_no_scope_token:
+        logger.warning(
+            "GITHUB_TOKEN is exposed to untrusted CI workflows. Use a short-lived "
+            "token with minimum permissions (no scopes for public repositories), "
+            "not a general-purpose operator credential."
+        )
     project_path = project_path.absolute()
     try:
         client.images.get(image_name)
@@ -71,7 +78,7 @@ def build_container(
             detach=True,
             name=name,
             tty=True,
-            environment={"GITHUB_TOKEN": os.getenv("GITHUB_TOKEN")},
+            environment={"GITHUB_TOKEN": github_no_scope_token} if github_no_scope_token else None,
             stdin_open=True,
             runtime="sysbox-runc",
             volumes={

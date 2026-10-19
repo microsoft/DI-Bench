@@ -1,4 +1,5 @@
 import logging
+import shlex
 import shutil
 import subprocess
 from dataclasses import asdict, fields
@@ -134,7 +135,12 @@ class Curator:
         if not response["act_command"]:
             self.logger.info("Failed to get ACT Command")
             raise Exception("Failed to get ACT Command")
-        self.instance.act_command = response["act_command"] + f" -W '{self.ci_file}'"
+        argv = shlex.split(response["act_command"])
+        if not argv or argv[0] != "act":
+            raise ValueError("Generated command must invoke act directly")
+        self.instance.act_command = (
+            response["act_command"] + f" -W {shlex.quote(self.ci_file)}"
+        )
         self.logger.info(">>> Got >>> ACT Command")
 
     def set_build_files(self) -> None:

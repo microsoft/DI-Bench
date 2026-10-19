@@ -59,49 +59,37 @@ def fetch_metadata(repo_name: str, g: Github) -> dict:
 
 
 def fake_git_diff(repo_playground: str, content: dict[str, tuple]):
-    """create a fake git repo to obtain git diff format"""
+    """Create a Git diff without interpreting filenames as shell commands."""
+    import tempfile
 
-    # Generate a temperary folder and add uuid to avoid collision
-    repo_playground = os.path.join(repo_playground, str(uuid.uuid4()))
-
-    # assert playground doesn't exist
-    assert not os.path.exists(repo_playground), f"{repo_playground} already exists"
-
-    # create playground
-    os.makedirs(repo_playground)
-
-    # create a fake git repo
-    subprocess.run(f"cd {repo_playground} && git init", shell=True, capture_output=True)
-
-    # create a file
-    for file_path, (old_content, new_content) in content.items():
-        subprocess.run(
-            f"mkdir -p {repo_playground}/{os.path.dirname(file_path)}",
-            shell=True,
-            capture_output=True,
+    Path(repo_playground).mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=repo_playground) as temporary:
+        root = Path(temporary).resolve()
+        subprocess.run(["git", "init"], cwd=root, capture_output=True, check=True)
+        for file_path, (old_content, new_content) in content.items():
+            path = (root / file_path).resolve()
+            if (
+                path == root
+                or not path.is_relative_to(root)
+                or any(part.lower() == ".git" for part in path.relative_to(root).parts)
+                or (os.name == "nt" and ":" in file_path)
+            ):
+                raise ValueError(f"Unsafe build-file path: {file_path!r}")
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(old_content)
+            relative_path = path.relative_to(root).as_posix()
+            subprocess.run(
+                ["git", "--literal-pathspecs", "add", "--", relative_path],
+                cwd=root,
+                capture_output=True,
+                check=True,
+            )
+            path.write_text(new_content)
+        # The index is the old-content baseline; no commits or identity needed.
+        result = subprocess.run(
+            ["git", "diff"], cwd=root, capture_output=True, check=True
         )
-        with open(f"{repo_playground}/{file_path}", "w") as f:
-            f.write(old_content)
-        # add file to git
-        subprocess.run(
-            f"cd {repo_playground} && git add {file_path} && git commit -m 'initial commit'",
-            capture_output=True,
-            shell=True,
-        )
-        # edit file
-        with open(f"{repo_playground}/{file_path}", "w") as f:
-            f.write(new_content)
-    # get git diff
-    o = subprocess.run(
-        f"cd {repo_playground} && git diff", shell=True, capture_output=True
-    )
-
-    s = o.stdout.decode("utf-8")
-
-    # remove playground
-    subprocess.run(f"rm -rf {repo_playground}", shell=True)
-
-    return s
+        return result.stdout.decode("utf-8")
 
 
 def fake_git_apply(repo_playground: str, content: dict[str, str], patch: str) -> str:
